@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/Dubbie/sign-vault/compare/v1.4.0...v1.5.0) (2026-12-07)
+
+
+### Features
+
+* **admin:** redesign engagement dashboard with daily activity metrics ([befa3e9](https://github.com/Dubbie/sign-vault/commit/befa3e995e980e1a98f86b4569f36eab4151bf4a))
+
+
+### Bug Fixes
+
+* address recent frontend and local development issues ([2f339a8](https://github.com/Dubbie/sign-vault/commit/2f339a8725a4945c029f14ce9f899b0524253491))
+
 ## [1.4.0](https://github.com/Dubbie/sign-vault/compare/v1.3.0...v1.4.0) (2026-06-09)
 
 

@@ -13,10 +13,10 @@ import {
   moveSigns as moveSignsRequest,
 } from '@/lib/signs'
 import type { BatchUploadProgress } from '@/lib/signs'
-import type { CreateSignPayload, Sign } from '@/types/sign'
+import type { CreateSignPayload, Sign, SignColumnRatio } from '@/types/sign'
 
-const COLUMN_RATIOS = [6, 4, 2, 1] as const
-type ColumnRatio = (typeof COLUMN_RATIOS)[number]
+const COLUMN_RATIOS: SignColumnRatio[] = [6, 4, 2, 1]
+type ColumnRatio = SignColumnRatio
 const PER_COLUMN = 10
 const UPLOAD_BATCH_SIZE = 20
 const THUMBNAIL_POLL_INTERVAL_MS = 2000
@@ -48,6 +48,12 @@ export const useSignsStore = defineStore('signs', () => {
   const columnState = ref<Record<ColumnRatio, ColumnState>>(initialColumnState())
 
   const hasMore = computed(() => COLUMN_RATIOS.some((r) => columnState.value[r].hasMore))
+  const hasMoreByColumn = computed(() => ({
+    6: columnState.value[6].hasMore,
+    4: columnState.value[4].hasMore,
+    2: columnState.value[2].hasMore,
+    1: columnState.value[1].hasMore,
+  }))
 
   function clearCurrentSign() {
     currentSign.value = null
@@ -178,6 +184,29 @@ export const useSignsStore = defineStore('signs', () => {
       setErrorFromUnknown(exception)
     } finally {
       isLoadingMore.value = false
+    }
+  }
+
+  async function fetchAllSignIdsForColumn(
+    folderId: number,
+    ratio: ColumnRatio,
+    variantId?: number,
+  ): Promise<number[] | null> {
+    clearError()
+
+    try {
+      const firstPage = await getFolderSignsRequest(folderId, 1, 100, ratio, variantId)
+      const ids = firstPage.data.map((sign) => sign.id)
+
+      for (let page = 2; page <= firstPage.meta.last_page; page++) {
+        const result = await getFolderSignsRequest(folderId, page, 100, ratio, variantId)
+        ids.push(...result.data.map((sign) => sign.id))
+      }
+
+      return [...new Set(ids)]
+    } catch (exception) {
+      setErrorFromUnknown(exception)
+      return null
     }
   }
 
@@ -322,8 +351,10 @@ export const useSignsStore = defineStore('signs', () => {
     cancelUpload,
     error,
     hasMore,
+    hasMoreByColumn,
     fetchFolderSigns,
     fetchMoreSigns,
+    fetchAllSignIdsForColumn,
     fetchSign,
     uploadSign,
     deleteSigns,

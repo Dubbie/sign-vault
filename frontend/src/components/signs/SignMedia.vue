@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 
 type MediaSign = {
+  id: number
   name: string
   public_url: string
   thumbnail_url: string | null
@@ -19,7 +20,14 @@ const isLoaded = ref(false)
 const videoRef = ref<HTMLVideoElement | null>(null)
 
 const isVideo = computed(() => props.sign.mime_type === 'video/webm')
-const imageSrc = computed(() => props.sign.thumbnail_url ?? props.sign.public_url)
+
+function versionedUrl(url: string): string {
+  const separator = url.includes('?') ? '&' : '?'
+  return `${url}${separator}v=${props.sign.id}`
+}
+
+const mediaSrc = computed(() => versionedUrl(props.sign.public_url))
+const imageSrc = computed(() => versionedUrl(props.sign.thumbnail_url ?? props.sign.public_url))
 
 function aspectRatio(): string {
   if (props.sign.width && props.sign.height) return `${props.sign.width} / ${props.sign.height}`
@@ -63,7 +71,7 @@ function pauseVideo() {
     <video
       v-if="isVideo"
       ref="videoRef"
-      :src="sign.public_url"
+      :src="mediaSrc"
       :aria-label="sign.name"
       muted
       loop

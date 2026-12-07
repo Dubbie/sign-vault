@@ -221,7 +221,8 @@ onUnmounted(() => {
           opt.value === modelValue ? 'text-primary' : 'text-on-surface-variant',
           idx === activeIndex && !opt.disabled ? 'bg-white/10' : '',
         ]"
-        @mousedown.prevent="selectOption(idx)"
+        @mousedown.prevent
+        @click.stop="selectOption(idx)"
         @mouseenter="!opt.disabled && onOptionHover(idx)"
       >
         {{ opt.label }}

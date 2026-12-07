@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { getGridBackgroundSurfaceClasses } from '@/lib/grid-background-presets'
 import SignMedia from '@/components/signs/SignMedia.vue'
 import type { GridBackgroundPreset } from '@/types/grid-background'
@@ -121,13 +121,39 @@ function toggleColumn(signs: GridSign[]) {
 
 const sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
+let loadRequestPending = false
+let lastObservedSignCount = props.signs.length
+
+function requestMoreIfVisible() {
+  if (!sentinel.value || !props.hasMore || props.isLoadingMore || loadRequestPending) return
+
+  const bounds = sentinel.value.getBoundingClientRect()
+  if (bounds.top > window.innerHeight + 300 || bounds.bottom < -300) return
+
+  loadRequestPending = true
+  emit('load-more')
+}
+
+watch(
+  () => [props.signs.length, props.hasMore, props.isLoadingMore] as const,
+  ([signCount, hasMore, isLoadingMore]) => {
+    if (isLoadingMore) return
+
+    const loadedMoreSigns = signCount > lastObservedSignCount
+    lastObservedSignCount = signCount
+    loadRequestPending = false
+
+    if (loadedMoreSigns && hasMore) {
+      requestAnimationFrame(requestMoreIfVisible)
+    }
+  },
+  { flush: 'post' },
+)
 
 onMounted(() => {
   observer = new IntersectionObserver(
     (entries) => {
-      if (entries[0]?.isIntersecting && props.hasMore && !props.isLoadingMore) {
-        emit('load-more')
-      }
+      if (entries[0]?.isIntersecting) requestMoreIfVisible()
     },
     { rootMargin: '300px' },
   )

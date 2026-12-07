@@ -11,6 +11,7 @@ import { gridBackgroundPresetOptions } from '@/lib/grid-background-presets'
 import { useFoldersStore } from '@/stores/folders'
 import { useSignsStore } from '@/stores/signs'
 import type { GridBackgroundPreset } from '@/types/grid-background'
+import type { SignColumnRatio } from '@/types/sign'
 import type { Variant } from '@/types/folder'
 
 import FolderAuthorsInline from '@/components/folders/FolderAuthorsInline.vue'
@@ -33,6 +34,7 @@ const foldersStore = useFoldersStore()
 const signsStore = useSignsStore()
 const route = useRoute()
 const router = useRouter()
+const COLUMN_RATIOS: SignColumnRatio[] = [6, 4, 2, 1]
 
 const folderId = computed(() => Number(route.params.id))
 const folder = computed(() => foldersStore.currentFolder)
@@ -106,11 +108,13 @@ async function handleVariantSelect(variant: Variant, close?: () => void) {
     return
   }
   close?.()
+  clearSelection()
   selectedVariantId.value = variant.id
   await signsStore.fetchFolderSigns(folderId.value, variant.id)
 }
 
 async function refreshActiveVariantSigns(currentFolderId: number) {
+  selectedColumnSignIds.value = {}
   await signsStore.fetchFolderSigns(currentFolderId, selectedVariantId.value ?? undefined)
 }
 
@@ -123,6 +127,16 @@ const changeVariantSelectValue = ref('')
 const showVariantActions = ref(false)
 const copiedSignId = ref<number | null>(null)
 const selectedSignIds = ref<number[]>([])
+const selectedColumnSignIds = ref<Partial<Record<SignColumnRatio, number[]>>>({})
+const selectingColumns = ref<SignColumnRatio[]>([])
+const selectedColumns = computed(() =>
+  COLUMN_RATIOS.filter((ratio) => {
+    const ids = selectedColumnSignIds.value[ratio]
+    return (
+      ids !== undefined && ids.length > 0 && ids.every((id) => selectedSignIds.value.includes(id))
+    )
+  }),
+)
 const isDeleting = ref(false)
 const selectedVariantId = ref<number | null>(null)
 const variantError = ref<string | null>(null)
@@ -195,10 +209,52 @@ watch(folderId, () => {
   signsStore.clearCurrentSign()
   signsStore.signs = []
   copiedSignId.value = null
-  selectedSignIds.value = []
+  clearSelection()
   selectedVariantId.value = null
   void loadFolder()
 })
+
+async function toggleColumnSelection(ratio: SignColumnRatio) {
+  if (selectingColumns.value.includes(ratio)) return
+
+  const requestedFolderId = folderId.value
+  const requestedVariantId = selectedVariantId.value ?? undefined
+  selectingColumns.value = [...selectingColumns.value, ratio]
+
+  try {
+    let ids = selectedColumnSignIds.value[ratio]
+
+    if (!ids) {
+      const fetchedIds = await signsStore.fetchAllSignIdsForColumn(
+        requestedFolderId,
+        ratio,
+        requestedVariantId,
+      )
+
+      if (
+        fetchedIds === null ||
+        requestedFolderId !== folderId.value ||
+        requestedVariantId !== (selectedVariantId.value ?? undefined)
+      ) {
+        return
+      }
+
+      ids = fetchedIds
+      selectedColumnSignIds.value = { ...selectedColumnSignIds.value, [ratio]: ids }
+    }
+
+    if (ids.length === 0) return
+
+    const allSelected = ids.every((id) => selectedSignIds.value.includes(id))
+    const columnIds = new Set(ids)
+
+    selectedSignIds.value = allSelected
+      ? selectedSignIds.value.filter((id) => !columnIds.has(id))
+      : [...new Set([...selectedSignIds.value, ...ids])]
+  } finally {
+    selectingColumns.value = selectingColumns.value.filter((column) => column !== ratio)
+  }
+}
 
 async function handleCopy(signId: number) {
   const sign = signsStore.signs.find((s) => s.id === signId)
@@ -217,7 +273,7 @@ async function handleDeleteSelected() {
   isDeleting.value = true
   try {
     await signsStore.deleteSigns(selectedSignIds.value)
-    selectedSignIds.value = []
+    clearSelection()
     showDeleteConfirm.value = false
   } catch {
     // error is set in the store
@@ -354,6 +410,7 @@ async function handleGridBackgroundPresetChange(value: string) {
 
 function clearSelection() {
   selectedSignIds.value = []
+  selectedColumnSignIds.value = {}
 }
 
 async function handleChangeVariantSubmit() {
@@ -361,8 +418,13 @@ async function handleChangeVariantSubmit() {
 
   const targetVariantId = Number(changeVariantSelectValue.value)
   await signsStore.changeSignVariant(selectedSignIds.value, targetVariantId)
-  selectedSignIds.value = []
+  clearSelection()
   showChangeVariantModal.value = false
+  await refreshActiveVariantSigns(folderId.value)
+}
+
+async function handleMoveSaved() {
+  clearSelection()
   await refreshActiveVariantSigns(folderId.value)
 }
 
@@ -598,10 +660,14 @@ watch(
               :signs="signsStore.signs"
               :copied-sign-id="copiedSignId"
               :has-more="signsStore.hasMore"
+              :has-more-by-ratio="signsStore.hasMoreByColumn"
               :is-loading-more="signsStore.isLoadingMore"
+              :selected-columns="selectedColumns"
+              :loading-columns="selectingColumns"
               :background-preset="activeVariantRecord?.grid_background_preset ?? null"
               v-model="selectedSignIds"
               @copy="handleCopy"
+              @toggle-column="toggleColumnSelection"
               @load-more="signsStore.fetchMoreSigns(folderId, selectedVariantId ?? undefined)"
             />
           </div>
@@ -623,7 +689,7 @@ watch(
       v-model="showMoveModal"
       :folder-id="folder.id"
       :sign-ids="selectedSignIds"
-      @saved="(refreshActiveVariantSigns(folder.id), (selectedSignIds = []))"
+      @saved="handleMoveSaved"
     />
 
     <EditFolderModal v-if="folder" v-model="showEditModal" :folder-id="folder.id" />

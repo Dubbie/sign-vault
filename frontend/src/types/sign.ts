@@ -1,3 +1,5 @@
+export type SignColumnRatio = 6 | 4 | 2 | 1
+
 export type Sign = {
   id: number
   folder_id: number

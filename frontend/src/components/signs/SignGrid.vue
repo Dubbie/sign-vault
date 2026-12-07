@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { getGridBackgroundSurfaceClasses } from '@/lib/grid-background-presets'
 import SignMedia from '@/components/signs/SignMedia.vue'
 import type { GridBackgroundPreset } from '@/types/grid-background'
+import type { SignColumnRatio } from '@/types/sign'
 
 interface GridSign {
   id: number
@@ -24,6 +25,9 @@ const props = withDefaults(
     hasMore?: boolean
     isLoadingMore?: boolean
     backgroundPreset?: GridBackgroundPreset | null
+    hasMoreByRatio?: Partial<Record<SignColumnRatio, boolean>>
+    selectedColumns?: SignColumnRatio[]
+    loadingColumns?: SignColumnRatio[]
   }>(),
   {
     modelValue: () => [],
@@ -31,6 +35,9 @@ const props = withDefaults(
     hasMore: false,
     isLoadingMore: false,
     backgroundPreset: null,
+    hasMoreByRatio: () => ({}),
+    selectedColumns: () => [],
+    loadingColumns: () => [],
   },
 )
 
@@ -38,9 +45,10 @@ const emit = defineEmits<{
   'update:modelValue': [value: number[]]
   copy: [id: number]
   'load-more': []
+  'toggle-column': [ratio: SignColumnRatio]
 }>()
 
-const COLUMNS: { value: number; label: string }[] = [
+const COLUMNS: { value: SignColumnRatio; label: string }[] = [
   { value: 6, label: '6×1' },
   { value: 4, label: '4×1' },
   { value: 2, label: '2×1' },
@@ -82,6 +90,7 @@ const columns = computed(() => {
   return COLUMNS.map((col) => ({
     label: col.label,
     value: col.value,
+    hasMore: props.hasMoreByRatio[col.value] ?? false,
     signs: [...(byRatio[col.value] ?? [])],
   }))
 })
@@ -103,20 +112,16 @@ function allSelectedInCol(signs: GridSign[]): boolean {
   return signs.length > 0 && signs.every((s) => isSelected(s.id))
 }
 
-function toggleColumn(signs: GridSign[]) {
-  if (allSelectedInCol(signs)) {
-    const ids = new Set(signs.map((s) => s.id))
-    emit(
-      'update:modelValue',
-      props.modelValue.filter((id) => !ids.has(id)),
-    )
-  } else {
-    const current = new Set(props.modelValue)
-    for (const sign of signs) {
-      current.add(sign.id)
-    }
-    emit('update:modelValue', [...current])
-  }
+function isColumnSelected(col: (typeof columns.value)[number]): boolean {
+  return props.selectedColumns.includes(col.value) || (!col.hasMore && allSelectedInCol(col.signs))
+}
+
+function canSelectColumn(col: (typeof columns.value)[number]): boolean {
+  return col.signs.length > 0 || col.hasMore
+}
+
+function isColumnLoading(ratio: SignColumnRatio): boolean {
+  return props.loadingColumns.includes(ratio)
 }
 
 const sentinel = ref<HTMLElement | null>(null)
@@ -171,8 +176,8 @@ onUnmounted(() => {
       <div v-for="col in columns" :key="col.label" class="flex flex-col gap-3">
         <div
           class="text-center text-lg font-semibold group"
-          :class="selectable ? 'cursor-pointer select-none' : ''"
-          @click="selectable && toggleColumn(col.signs)"
+          :class="selectable && canSelectColumn(col) ? 'cursor-pointer select-none' : ''"
+          @click="selectable && canSelectColumn(col) && emit('toggle-column', col.value)"
         >
           <div class="flex items-center justify-center gap-4">
             <div v-if="!selectable" class="h-px w-full bg-outline-variant/20"></div>
@@ -181,13 +186,13 @@ onUnmounted(() => {
               v-if="selectable"
               class="-ml-8 flex size-5 shrink-0 items-center justify-center rounded ring-1 border-0 transition-all"
               :class="
-                allSelectedInCol(col.signs)
+                isColumnSelected(col)
                   ? 'ring-primary bg-primary'
                   : 'bg-surface-container-low ring-outline-variant group-hover:ring-primary group-hover:bg-surface-container-high'
               "
             >
               <svg
-                v-if="allSelectedInCol(col.signs)"
+                v-if="isColumnSelected(col)"
                 class="size-3 text-background"
                 fill="none"
                 viewBox="0 0 24 24"
@@ -197,7 +202,12 @@ onUnmounted(() => {
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
               </svg>
             </div>
-            <p class="text-on-surface-variant">{{ col.label }}</p>
+            <p class="text-on-surface-variant">
+              {{ col.label }}
+              <span v-if="isColumnLoading(col.value)" class="text-xs font-normal text-primary">
+                Loading…
+              </span>
+            </p>
 
             <div v-if="!selectable" class="h-px w-full bg-outline-variant/20"></div>
           </div>

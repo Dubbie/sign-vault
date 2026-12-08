@@ -39,7 +39,12 @@ const COLUMN_RATIOS: SignColumnRatio[] = [6, 4, 2, 1]
 const folderId = computed(() => Number(route.params.id))
 const folder = computed(() => foldersStore.currentFolder)
 
-const variants = computed<Variant[]>(() => folder.value?.variants ?? [])
+const variants = computed<Variant[]>(() =>
+  [...(folder.value?.variants ?? [])].sort((a, b) => {
+    if (a.is_default !== b.is_default) return a.is_default ? -1 : 1
+    return (a.name ?? 'Unnamed').localeCompare(b.name ?? 'Unnamed')
+  }),
+)
 const showVariantTabs = computed(() => variants.value.length > 1)
 const activeVariantContentKey = computed(() => activeVariant()?.id ?? 0)
 const breadcrumbs = computed(() =>

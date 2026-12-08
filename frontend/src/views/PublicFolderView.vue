@@ -91,7 +91,12 @@ const votesCount = ref(0)
 const userHasVoted = ref(false)
 const isVoting = ref(false)
 
-const variants = computed(() => folder.value?.variants ?? [])
+const variants = computed(() =>
+  [...(folder.value?.variants ?? [])].sort((a, b) => {
+    if (a.is_default !== b.is_default) return a.is_default ? -1 : 1
+    return (a.name ?? 'Unnamed').localeCompare(b.name ?? 'Unnamed')
+  }),
+)
 const activeVariantRecord = computed(() => {
   const selectedId = activeVariantId()
   if (selectedId === null) return null
